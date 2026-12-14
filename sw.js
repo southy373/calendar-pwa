@@ -1,7 +1,7 @@
 // App shell: cache-first, except page navigations which are network-first
 // (cache fallback) so UI updates reach the device on the next reload.
 // Encrypted data: network-first, cache fallback (offline viewing).
-const CACHE = "cal-pwa-v2";
+const CACHE = "cal-pwa-v3";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
