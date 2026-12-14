@@ -256,7 +256,7 @@ if("serviceWorker" in navigator){
   navigator.serviceWorker.addEventListener("controllerchange",()=>{
     if(reloading)return;reloading=true;location.reload();
   });
-  navigator.serviceWorker.register("sw.js?v=4",{updateViaCache:"none"})
+  navigator.serviceWorker.register("sw.js?v=5",{updateViaCache:"none"})
     .then(reg=>{
       reg.update().catch(()=>{});
       document.addEventListener("visibilitychange",()=>{
