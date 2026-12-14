@@ -249,7 +249,21 @@ function renderDetail(){
 document.getElementById("prev").onclick=()=>{view.setMonth(view.getMonth()-1);render()};
 document.getElementById("next").onclick=()=>{view.setMonth(view.getMonth()+1);render()};
 document.getElementById("todayBtn").onclick=()=>{view=new Date();view.setDate(1);selected=fmt(new Date());render()};
-if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+if("serviceWorker" in navigator){
+  // updateViaCache:"none" forces a fresh sw.js check (no HTTP cache), so a
+  // stale cache-first worker cannot pin the device to an old UI.
+  let reloading=false;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{
+    if(reloading)return;reloading=true;location.reload();
+  });
+  navigator.serviceWorker.register("sw.js?v=4",{updateViaCache:"none"})
+    .then(reg=>{
+      reg.update().catch(()=>{});
+      document.addEventListener("visibilitychange",()=>{
+        if(document.visibilityState==="visible")reg.update().catch(()=>{});
+      });
+    }).catch(()=>{});
+}
 load();
 </script>
 </body>
