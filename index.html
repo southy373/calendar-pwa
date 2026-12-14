@@ -45,7 +45,11 @@ header button{border:1px solid var(--line);background:#fff;border-radius:999px;p
 .ev .t{font-weight:600}
 .ev .m{color:var(--sub);font-size:13px;white-space:pre-wrap;word-break:break-word}
 .badge{font-size:11px;border:1px dashed #999;border-radius:4px;padding:0 4px;margin-left:6px;color:#555}
-#msg{padding:40px 20px;text-align:center;color:var(--sub);line-height:1.7}
+#msg{padding:32px 20px;text-align:center;color:var(--sub);line-height:1.7}
+#msg .keyguide{max-width:480px;margin:0 auto;text-align:left;color:var(--ink)}
+#msg .keyguide h2{font-size:18px;margin:0 0 8px}
+#msg .keyguide p{margin:0 0 8px;color:var(--sub);font-size:14px}
+#msg .keyguide ol{margin:0;padding-left:22px;color:var(--sub);font-size:14px}
 #msg .keyform{max-width:480px;margin:18px auto 0;text-align:left}
 #msg .keyform label{display:block;font-size:13px;margin-bottom:6px;color:var(--ink)}
 #msg .keyform textarea{width:100%;min-height:76px;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14px;font-family:inherit;resize:vertical;word-break:break-all}
@@ -88,20 +92,32 @@ function extractKey(text){
 }
 function getKey(){
   const m=location.hash.match(/[#&]k=([A-Za-z0-9_-]+)/);
-  if(m){try{localStorage.setItem("cal-key",m[1])}catch(e){}
-    history.replaceState(null,"",location.pathname+location.search);return m[1]}
+  if(m){history.replaceState(null,"",location.pathname+location.search);return m[1]}
   try{return localStorage.getItem("cal-key")}catch(e){return null}
+}
+function isStandalone(){
+  return navigator.standalone===true||(window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches);
 }
 function showKeyForm(errorText,prevValue){
   const msg=document.getElementById("msg");
   msg.style.display="";
   msg.innerHTML="";
-  const p=document.createElement("div");
-  p.textContent="秘密リンク（#k=…付きのURL）で開くか、下に秘密リンク全体、またはキーだけを貼り付けてください。";
-  msg.appendChild(p);
+  const guide=document.createElement("div");guide.className="keyguide";
+  const h=document.createElement("h2");
+  h.textContent=isStandalone()?"このアイコンで一度だけ開いてください":"秘密リンクを貼って開いてください";
+  const p=document.createElement("p");
+  p.textContent=isStandalone()
+    ?"ホーム画面のアイコンとSafariでは、保存場所が分かれています。Safariで開けても、このアイコン側にはキーがまだ無いことがあります。"
+    :"この画面には、まだキーが保存されていません。";
+  const ol=document.createElement("ol");
+  ["チャットで渡した秘密リンク全体をコピーする","下の欄に貼り付けて「開く」を押す","一度開けば、このアイコン／このブラウザに保持され、次からはそのまま開きます"].forEach(t=>{
+    const li=document.createElement("li");li.textContent=t;ol.appendChild(li);
+  });
+  guide.append(h,p,ol);
+  msg.appendChild(guide);
   const form=document.createElement("div");form.className="keyform";
   const label=document.createElement("label");label.htmlFor="keyInput";
-  label.textContent="秘密リンク、またはキー";
+  label.textContent="ここに秘密リンクを貼り付け（キーだけでも可）";
   const input=document.createElement("textarea");input.id="keyInput";
   input.placeholder="https://…/#k=… またはキーだけを貼り付け";
   if(prevValue)input.value=prevValue;
