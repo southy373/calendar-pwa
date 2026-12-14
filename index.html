@@ -46,6 +46,12 @@ header button{border:1px solid var(--line);background:#fff;border-radius:999px;p
 .ev .m{color:var(--sub);font-size:13px;white-space:pre-wrap;word-break:break-word}
 .badge{font-size:11px;border:1px dashed #999;border-radius:4px;padding:0 4px;margin-left:6px;color:#555}
 #msg{padding:40px 20px;text-align:center;color:var(--sub);line-height:1.7}
+#msg .keyform{max-width:480px;margin:18px auto 0;text-align:left}
+#msg .keyform label{display:block;font-size:13px;margin-bottom:6px;color:var(--ink)}
+#msg .keyform textarea{width:100%;min-height:76px;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14px;font-family:inherit;resize:vertical;word-break:break-all}
+#msg .keyform button{width:100%;margin-top:10px;border:0;border-radius:999px;padding:12px;font-size:16px;font-weight:600;background:#d9483b;color:#fff}
+#msg .keyform button:disabled{opacity:.5}
+#msg .keyerr{margin-top:10px;color:#d9483b;font-size:14px;line-height:1.5}
 footer{padding:10px 14px 30px;color:var(--sub);font-size:12px}
 .legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:6px}
 .legend span{display:flex;align-items:center;gap:5px}
@@ -72,40 +78,89 @@ let selected=fmt(new Date());
 function fmt(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function parse(s){const[a,b,c]=s.split("-").map(Number);return new Date(a,b-1,c)}
 function b64urlToBytes(s){s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";const bin=atob(s);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u}
+function extractKey(text){
+  if(!text)return null;
+  const s=String(text).trim();
+  const m=s.match(/[#&]k=([A-Za-z0-9_-]+)/);
+  if(m)return m[1];
+  if(/^[A-Za-z0-9_-]+$/.test(s))return s;
+  return null;
+}
 function getKey(){
   const m=location.hash.match(/[#&]k=([A-Za-z0-9_-]+)/);
   if(m){try{localStorage.setItem("cal-key",m[1])}catch(e){}
     history.replaceState(null,"",location.pathname+location.search);return m[1]}
   try{return localStorage.getItem("cal-key")}catch(e){return null}
 }
-async function load(){
+function showKeyForm(errorText,prevValue){
   const msg=document.getElementById("msg");
-  const k=getKey();
-  if(!k){msg.textContent="秘密リンク（#k=…付きのURL）で開いてください。";return}
+  msg.style.display="";
+  msg.innerHTML="";
+  const p=document.createElement("div");
+  p.textContent="秘密リンク（#k=…付きのURL）で開くか、下に秘密リンク全体、またはキーだけを貼り付けてください。";
+  msg.appendChild(p);
+  const form=document.createElement("div");form.className="keyform";
+  const label=document.createElement("label");label.htmlFor="keyInput";
+  label.textContent="秘密リンク、またはキー";
+  const input=document.createElement("textarea");input.id="keyInput";
+  input.placeholder="https://…/#k=… またはキーだけを貼り付け";
+  if(prevValue)input.value=prevValue;
+  input.autocomplete="off";input.autocapitalize="none";input.spellcheck=false;
+  const btn=document.createElement("button");btn.type="button";btn.textContent="開く";
+  const err=document.createElement("div");err.className="keyerr";
+  if(errorText)err.textContent=errorText;
+  const submit=async()=>{
+    const k=extractKey(input.value);
+    if(!k){err.textContent="キーが見つかりませんでした。秘密リンク全体か、キーだけを貼り付けてください。";return}
+    btn.disabled=true;btn.textContent="確認中…";err.textContent="";
+    const ok=await load(k);
+    if(!ok){btn.disabled=false;btn.textContent="開く"}
+  };
+  btn.onclick=submit;
+  input.addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.metaKey||e.ctrlKey))submit()});
+  form.append(label,input,btn,err);
+  msg.appendChild(form);
+}
+async function load(candidateKey){
+  const msg=document.getElementById("msg");
+  const k=candidateKey||getKey();
+  if(!k){showKeyForm();return false}
+  let keyBytes;
+  try{keyBytes=b64urlToBytes(k)}catch(e){keyBytes=null}
+  if(!keyBytes||keyBytes.length!==32){
+    showKeyForm("キーの形式が正しくありません。秘密リンク全体か、正しいキーを貼り付けてください。",candidateKey);
+    return false;
+  }
   let enc;
   try{const r=await fetch("data.enc.json",{cache:"no-store"});if(!r.ok)throw 0;enc=await r.json()}
-  catch(e){msg.textContent="データを取得できませんでした。通信環境を確認してください。";return}
+  catch(e){showKeyForm("データを取得できませんでした。通信環境を確認して、もう一度「開く」を押してください。",candidateKey||k);return false}
   try{
-    const key=await crypto.subtle.importKey("raw",b64urlToBytes(k),{name:"AES-GCM"},false,["decrypt"]);
+    const key=await crypto.subtle.importKey("raw",keyBytes,{name:"AES-GCM"},false,["decrypt"]);
     const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64urlToBytes(enc.iv)},key,b64urlToBytes(enc.data));
     DATA=JSON.parse(new TextDecoder().decode(plain));
-  }catch(e){msg.textContent="復号できませんでした。リンクが正しいか確認してください。";return}
-  msg.remove();
+  }catch(e){
+    showKeyForm("このキーでは開けませんでした。秘密リンク全体か、正しいキーを貼り付けてください。",candidateKey);
+    return false;
+  }
+  try{localStorage.setItem("cal-key",k)}catch(e){}
+  msg.style.display="none";msg.innerHTML="";
   const g=new Date(DATA.generated_at);
   document.getElementById("syncInfo").textContent="閲覧専用 ／ 最終同期: "+g.toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"});
-  const lg=document.getElementById("legend");
+  const lg=document.getElementById("legend");lg.innerHTML="";
   (DATA.color_tags||[]).filter(t=>t.tag).forEach(t=>{
     const s=document.createElement("span");
     s.innerHTML='<i style="background:'+(COLORS[t.color]||"#999")+'"></i>';
     s.appendChild(document.createTextNode(t.tag));lg.appendChild(s);
   });
   render();
+  return true;
 }
 function eventsOn(dateStr){
   return DATA.events.filter(e=>e.date<=dateStr&&dateStr<=(e.end_date||e.date))
     .sort((a,b)=>(a.all_day===b.all_day?String(a.start_time||"").localeCompare(String(b.start_time||"")):a.all_day?-1:1));
 }
 function render(){
+  if(!DATA)return;
   const y=view.getFullYear(),mo=view.getMonth();
   document.getElementById("title").textContent=y+"年"+(mo+1)+"月";
   const first=new Date(y,mo,1), start=new Date(y,mo,1-first.getDay());
